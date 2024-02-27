@@ -10,6 +10,9 @@ import { WebSocketServer as Server } from "ws";
 import type { Server as HttpServer } from "node:http";
 import type { Server as HttpsServer } from "node:https";
 import { IMessage } from "../../models/message.js";
+//import crypto from "node:crypto";
+//const subtle = crypto.webcrypto.subtle;
+//type CryptoKey = Awaited<ReturnType<typeof subtle.importKey>>;
 
 export interface IWebSocketServer extends EventEmitter {
 	readonly path: string;
@@ -21,12 +24,16 @@ type CustomConfig = Pick<
 >;
 
 const WS_PATH = "peerjs";
+//const TIME_WINDOW = 5*1000;
 
 export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 	public readonly path: string;
 	private readonly realm: IRealm;
 	private readonly config: CustomConfig;
 	public readonly socketServer: Server;
+  //private readonly privkey?: Promise<CryptoKey>;
+  //private TS = 0;
+  //private sigTSs:string[] = [];
 
 	constructor({
 		server,
@@ -62,8 +69,35 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 		this.socketServer.on("error", (error: Error) => {
 			this._onSocketError(error);
 		});
+/*
+    const key = this.config.key;
+    if (key) {
+      // base64 encoded private key for signing
+      const skey = Buffer.from(key, 'base64');
+      this.privkey = subtle.importKey('pkcs8', skey,
+        {name:'ECDSA', namedCurve:'P-256', hash:'SHA-256'}, true, ['sign']);
+      this.genSigTS();
+    }*/
 	}
-
+/*
+  private genSigTS() {
+    const now = Date.now();
+    const TS = Math.floor(now/TIME_WINDOW);
+    if (TS !== this.TS) {
+      this.TS = TS;
+      this.privkey?.then(async (privkey) => {
+        const msg = new TextEncoder().encode(TS.toString());
+        const sig = await subtle.sign(
+          {name:'ECDSA', hash:'SHA-256'}, privkey, msg);
+        const base64 = Buffer.from(sig).toString('base64');
+        this.sigTSs.push(base64);
+        // remove old signatures
+        while (this.sigTSs.length > 1) this.sigTSs.shift();
+      }).catch(console.error);
+    }
+    setTimeout(() => { this.genSigTS() }, (TS + 1)*TIME_WINDOW - now);
+  }
+*/
 	private _onSocketConnection(socket: WebSocket, req: IncomingMessage): void {
 		// An unhandled socket error might crash the server. Handle it first.
 		socket.on("error", (error) => {
@@ -79,7 +113,12 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 			return;
 		}
 
-		if (key !== this.config.key) {
+    /*
+    if (!this.sigTSs.includes(key)) {
+			this._sendErrorAndClose(socket, Errors.INVALID_KEY);
+			return;
+		}*/
+    if (key !== this.config.key) {
 			this._sendErrorAndClose(socket, Errors.INVALID_KEY);
 			return;
 		}
