@@ -7,6 +7,7 @@ export interface IConfig {
 	readonly expire_timeout: number;
 	readonly alive_timeout: number;
 	readonly key: string;
+  readonly privKey?: string;
 	readonly path: string;
 	readonly concurrent_limit: number;
 	readonly allow_discovery: boolean;
