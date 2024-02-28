@@ -126,6 +126,7 @@ const server = PeerServer(opts, (server) => {
 		host,
 		port,
 		userPath || "/",
+    {ssl: !!opts["ssl"]},
 	);
 
 	const shutdownApp = () => {

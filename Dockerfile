@@ -13,6 +13,7 @@ WORKDIR /peer-server
 COPY package.json package-lock.json ./
 RUN npm clean-install --omit=dev
 COPY --from=build /peer-server/dist/bin/peerjs.js ./
+COPY ./certs ./certs
 ENV PORT 9000
 EXPOSE ${PORT}
 ENTRYPOINT ["node", "peerjs.js"]

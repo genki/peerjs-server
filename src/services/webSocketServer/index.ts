@@ -10,6 +10,7 @@ import { WebSocketServer as Server } from "ws";
 import type { Server as HttpServer } from "node:http";
 import type { Server as HttpsServer } from "node:https";
 import { IMessage } from "../../models/message.js";
+import fs from "node:fs";
 import crypto from "node:crypto";
 const subtle = crypto.webcrypto.subtle;
 type CryptoKey = Awaited<ReturnType<typeof subtle.importKey>>;
@@ -26,6 +27,18 @@ type CustomConfig = Pick<
 const WS_PATH = "peerjs";
 const TIME_SLOT = 60*1000;
 const SIGTS_COUNT = 3;
+
+
+const genKey = async (key:Uint8Array):Promise<CryptoKey> => {
+  return await subtle.importKey('raw', key,
+    {name: 'AES-GCM', length: 256}, true, ['encrypt', 'decrypt']);
+}
+const encipherRaw = async (
+  msg:Uint8Array, key:CryptoKey, iv:Uint8Array,
+) => {
+  const cipher = await subtle.encrypt({name: 'AES-GCM', iv}, key, msg);
+  return new Uint8Array(cipher);
+};
 
 export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 	public readonly path: string;
@@ -71,12 +84,12 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 			this._onSocketError(error);
 		});
 
-    const key = this.config.privKey ?? process.env["SERVER_KEY"];
-    if (key) {
+    const keyPath = this.config.privKey;
+    if (keyPath) {
+      const key = fs.readFileSync(keyPath, 'utf8');
       // base64 encoded private key for signing
-      const skey = Buffer.from(key, 'base64');
-      this.privkey = subtle.importKey('pkcs8', skey,
-        {name:'ECDSA', namedCurve:'P-256', hash:'SHA-256'}, true, ['sign']);
+      const skey = Uint8Array.from(atob(key), c => c.charCodeAt(0));
+      this.privkey = genKey(skey);
       this.genSigTS();
     }
   }
@@ -86,21 +99,24 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
     const TS = Math.floor(now/TIME_SLOT);
     if (TS !== this.TS) {
       this.TS = TS;
-      this.privkey?.then(async (privkey) => {
+      const iv = new Uint8Array(12);
+      for (let i = 0; i < 12; i++) iv[i] = (TS*i) & 0xFF;
+      this.privkey?.then(async (sk) => {
         const msg = new TextEncoder().encode(TS.toString());
-        const sig = await subtle.sign(
-          {name:'ECDSA', hash:'SHA-256'}, privkey, msg);
-        const base64 = Buffer.from(sig).toString('base64');
-        console.log('sigTS generated', TS, base64, this.sigTSs.length);
-        this.sigTSs.push(base64);
+        const c = await encipherRaw(msg, sk, iv);
+        const sig = btoa(String.fromCharCode(...c)).
+          replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+        this.sigTSs.push(sig);
         // remove old signatures
         while (this.sigTSs.length > SIGTS_COUNT) this.sigTSs.shift();
+        console.log('sigTS generated x', TS, sig, this.sigTSs.length);
       }).catch(console.error);
     }
     setTimeout(() => { this.genSigTS() }, (TS + 1)*TIME_SLOT - now);
   }
 
 	private _onSocketConnection(socket: WebSocket, req: IncomingMessage): void {
+    console.log('onConn1', req.url);
 		// An unhandled socket error might crash the server. Handle it first.
 		socket.on("error", (error) => {
 			this._onSocketError(error);
@@ -109,18 +125,19 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 		// We are only interested in the query, the base url is therefore not relevant
 		const { searchParams } = new URL(req.url ?? "", "https://peerjs");
 		const { id, token, key } = Object.fromEntries(searchParams.entries());
+    console.log('onConn2', searchParams, this.sigTSs, req.url);
 
 		if (!id || !token || !key) {
 			this._sendErrorAndClose(socket, Errors.INVALID_WS_PARAMETERS);
 			return;
 		}
 
-    /*
-    if (!this.sigTSs.includes(key)) {
-			this._sendErrorAndClose(socket, Errors.INVALID_KEY);
-			return;
-		}*/
-    if (key !== this.config.key) {
+    if (this.privkey) {
+      if (!this.sigTSs.includes(key)) {
+        this._sendErrorAndClose(socket, Errors.INVALID_KEY);
+        return;
+      }
+    } else if (key !== this.config.key) {
 			this._sendErrorAndClose(socket, Errors.INVALID_KEY);
 			return;
 		}
