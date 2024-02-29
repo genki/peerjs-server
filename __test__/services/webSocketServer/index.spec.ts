@@ -222,11 +222,14 @@ describe("WebSocketServer", () => {
 
 		const c2 = createClient("2");
 
+    /*
 		expect(
 			await checkSequence(c2, [
 				{ type: MessageType.ERROR, error: Errors.CONNECTION_LIMIT_EXCEED },
 			]),
 		).toBe(true);
+    */
+		expect(await checkOpen(c2)).toBe(true);
 
 		await c1.destroy?.();
 		await c2.destroy?.();

@@ -109,14 +109,29 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
         this.sigTSs.push(sig);
         // remove old signatures
         while (this.sigTSs.length > SIGTS_COUNT) this.sigTSs.shift();
-        console.log('sigTS generated x', TS, sig, this.sigTSs.length);
       }).catch(console.error);
     }
     setTimeout(() => { this.genSigTS() }, (TS + 1)*TIME_SLOT - now);
   }
 
+  private closeOldestClient() {
+		const clientId = this.realm.getOldestClientId();
+    if (!clientId) return;
+
+    const client = this.realm.getClientById(clientId);
+		if (!client) return;
+
+    console.log(`Closing oldest client: ${clientId}`);
+		try {
+			client.getSocket()?.close();
+		} finally {
+			this.realm.clearMessageQueue(clientId);
+			this.realm.removeClientById(clientId);
+			client.setSocket(null);
+		}
+  }
+
 	private _onSocketConnection(socket: WebSocket, req: IncomingMessage): void {
-    console.log('onConn1', req.url);
 		// An unhandled socket error might crash the server. Handle it first.
 		socket.on("error", (error) => {
 			this._onSocketError(error);
@@ -125,7 +140,6 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 		// We are only interested in the query, the base url is therefore not relevant
 		const { searchParams } = new URL(req.url ?? "", "https://peerjs");
 		const { id, token, key } = Object.fromEntries(searchParams.entries());
-    console.log('onConn2', searchParams, this.sigTSs, req.url);
 
 		if (!id || !token || !key) {
 			this._sendErrorAndClose(socket, Errors.INVALID_WS_PARAMETERS);
@@ -180,12 +194,9 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 		token: string;
 	}): void {
 		// Check concurrent limit
-		const clientsCount = this.realm.getClientsIds().length;
-
-		if (clientsCount >= this.config.concurrent_limit) {
-			this._sendErrorAndClose(socket, Errors.CONNECTION_LIMIT_EXCEED);
-			return;
-		}
+    while (this.realm.getClientCount() >= this.config.concurrent_limit) {
+      this.closeOldestClient();
+    }
 
 		const newClient: IClient = new Client({ id, token });
 		this.realm.setClient(newClient, id);

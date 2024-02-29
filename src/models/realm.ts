@@ -6,6 +6,7 @@ import type { IMessage } from "./message.ts";
 
 export interface IRealm {
 	getClientsIds(): string[];
+  getClientCount(): number;
 
 	getClientById(clientId: string): IClient | undefined;
 
@@ -22,6 +23,8 @@ export interface IRealm {
 	clearMessageQueue(id: string): void;
 
 	generateClientId(generateClientId?: () => string): string;
+
+  getOldestClientId(): string|undefined;
 }
 
 export class Realm implements IRealm {
@@ -31,6 +34,9 @@ export class Realm implements IRealm {
 	public getClientsIds(): string[] {
 		return [...this.clients.keys()];
 	}
+  public getClientCount(): number {
+    return this.clients.size;
+  }
 
 	public getClientById(clientId: string): IClient | undefined {
 		return this.clients.get(clientId);
@@ -41,6 +47,7 @@ export class Realm implements IRealm {
 	}
 
 	public setClient(client: IClient, id: string): void {
+    this.clients.delete(id);
 		this.clients.set(id, client);
 	}
 
@@ -81,4 +88,10 @@ export class Realm implements IRealm {
 
 		return clientId;
 	}
+
+  public getOldestClientId(): string|undefined {
+    const entry = this.clients.entries().next();
+    if (entry.done) return undefined;
+    return entry.value[0];
+  }
 }
