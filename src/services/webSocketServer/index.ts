@@ -114,14 +114,14 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
     setTimeout(() => { this.genSigTS() }, (TS + 1)*TIME_SLOT - now);
   }
 
-  private closeOldestClient() {
-		const clientId = this.realm.getOldestClientId();
+  private closeOlderClient() {
+		const clientId = this.realm.getOlderClientId();
     if (!clientId) return;
 
     const client = this.realm.getClientById(clientId);
 		if (!client) return;
 
-    console.log(`Closing oldest client: ${clientId}`);
+    console.log(`Closing old client: ${clientId}`);
 		try {
 			client.getSocket()?.close();
 		} finally {
@@ -195,7 +195,7 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 	}): void {
 		// Check concurrent limit
     while (this.realm.getClientCount() >= this.config.concurrent_limit) {
-      this.closeOldestClient();
+      this.closeOlderClient();
     }
 
 		const newClient: IClient = new Client({ id, token });

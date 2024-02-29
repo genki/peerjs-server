@@ -24,7 +24,7 @@ export interface IRealm {
 
 	generateClientId(generateClientId?: () => string): string;
 
-  getOldestClientId(): string|undefined;
+  getOlderClientId(): string|undefined;
 }
 
 export class Realm implements IRealm {
@@ -89,9 +89,13 @@ export class Realm implements IRealm {
 		return clientId;
 	}
 
-  public getOldestClientId(): string|undefined {
-    const entry = this.clients.entries().next();
-    if (entry.done) return undefined;
-    return entry.value[0];
+  // 最古ピアを保存しつつ適当に古いピアのIDを返す
+  public getOlderClientId(): string|undefined {
+    const index = Math.floor(this.clients.size * 0.1);
+    let i = 0;
+    for (const [key] of this.clients.entries()) {
+      if (i++ === index) return key;
+    }
+    return undefined;
   }
 }
