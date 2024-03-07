@@ -1,12 +1,13 @@
 REG := asia-east1-docker.pkg.dev/shot/docker
 TAG := $(REG)/peerjs
+B := --platform linux/amd64
 image: image.out builder.out
-image.out: Dockerfile src/**/*
-	docker build -t $(TAG) --target production --iidfile image.out .
+image.out: Dockerfile $(shell find src -type f)
+	docker build $(B) -t $(TAG) --target production --iidfile image.out .
 
 builder: builder.out
 builder.out:
-	docker build --target build --iidfile builder.out .
+	docker build $(B) --target build --iidfile builder.out .
 
 auth:
 	gcloud auth print-access-token | \

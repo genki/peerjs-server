@@ -10,7 +10,6 @@ import { WebSocketServer as Server } from "ws";
 import type { Server as HttpServer } from "node:http";
 import type { Server as HttpsServer } from "node:https";
 import { IMessage } from "../../models/message.js";
-import fs from "node:fs";
 import crypto from "node:crypto";
 const subtle = crypto.webcrypto.subtle;
 type CryptoKey = Awaited<ReturnType<typeof subtle.importKey>>;
@@ -84,9 +83,8 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 			this._onSocketError(error);
 		});
 
-    const keyPath = this.config.privKey;
-    if (keyPath) {
-      const key = fs.readFileSync(keyPath, 'utf8');
+    const key = this.config.privKey;
+    if (key) {
       // base64 encoded private key for signing
       const skey = Uint8Array.from(atob(key), c => c.charCodeAt(0));
       this.privkey = genKey(skey);

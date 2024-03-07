@@ -18,11 +18,14 @@ export default ({
 	});
 
 	// Get a list of all peers for a key, enabled by the `allowDiscovery` flag.
-	app.get("/peers", (_, res: express.Response) => {
+	app.get("/peers", (req:express.Request, res: express.Response) => {
 		if (config.allow_discovery) {
-			const clientsIds = realm.getClientsIds();
+      const key = req.query["key"];
+      if (key === config.privKey) {
+        const clientsIds = realm.getClientsIds();
 
-			return res.send(clientsIds);
+        return res.send(clientsIds);
+      }
 		}
 
 		return res.sendStatus(401);
