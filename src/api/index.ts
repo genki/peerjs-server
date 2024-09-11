@@ -22,7 +22,7 @@ export const Api = ({
 		res.send(publicContent);
 	});
 
-	app.use("/:key", PublicApi({ config, realm }));
+	app.use("/peerjs", PublicApi({ config, realm }));
 
 	return app;
 };

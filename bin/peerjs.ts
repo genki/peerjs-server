@@ -84,6 +84,11 @@ const opts = y
 			array: true,
 			describe: "Set the list of CORS origins",
 		},
+    privKey: {
+      type: "string",
+      demandOption: false,
+      describe: "private key for encryption",
+    },
 	})
 	.boolean("allow_discovery")
 	.parseSync();
@@ -99,7 +104,7 @@ if (opts.cors) {
 	} satisfies CorsOptions;
 }
 process.on("uncaughtException", function (e) {
-	console.error("Error: " + e.toString());
+	console.error("Error: " + e.toString() + " " + e.stack);
 });
 
 if (opts.sslkey ?? opts.sslcert) {
@@ -117,6 +122,12 @@ if (opts.sslkey ?? opts.sslcert) {
 	}
 }
 
+if (opts.privKey) {
+  // chomp the newline
+  opts.privKey = fs.readFileSync(
+    path.resolve(opts.privKey), "utf8").replace(/\n$/, "");
+}
+
 const userPath = opts.path;
 const server = PeerServer(opts, (server) => {
 	const { address: host, port } = server.address() as AddressInfo;
@@ -126,7 +137,7 @@ const server = PeerServer(opts, (server) => {
 		host,
 		port,
 		userPath || "/",
-    {ssl: !!opts["ssl"], limit:opts.concurrent_limit},
+    {ssl: !!opts["ssl"], limit:opts.concurrent_limit, privKey:!!opts.privKey},
 	);
 
 	const shutdownApp = () => {

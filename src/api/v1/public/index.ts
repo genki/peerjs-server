@@ -23,11 +23,9 @@ export default ({
       const key = req.query["key"];
       if (key === config.privKey) {
         const clientsIds = realm.getClientsIds();
-
         return res.send(clientsIds);
       }
 		}
-
 		return res.sendStatus(401);
 	});
 
