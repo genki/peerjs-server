@@ -19,9 +19,9 @@ push: image.ok auth
 	$(LOCAL) docker push $(TAG)
 
 build:
-	pnpm run build
+	pnpm build
 test: build
-	pnpm run test
+	pnpm test
 
 run: build
 	node dist/bin/peerjs.js --port 9000 --path peerjs \
