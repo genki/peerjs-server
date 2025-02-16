@@ -19,27 +19,30 @@ const stoa = (key:string) => Uint8Array.from(key, c => c.charCodeAt(0));
 const base64ToUint8Array = (b64: string): Uint8Array =>
   Uint8Array.from(Buffer.from(b64, 'base64'));
 
+export const importKey = async (pk:string) => {
+  const pkUint8 = base64ToUint8Array(pk);
+  return await cryptoSubtle.importKey(
+    'raw', pkUint8, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']
+  );
+}
+
 // type for the 2nd argument of crypto.subtle.importKey()
 type B64 = string;
 
 export const verify = async (
-  pk: B64,
+  pk: webcrypto.CryptoKey,
   message: string,
   signature: B64
 ): Promise<boolean> => {
   try {
     // base64文字列からUint8Arrayに変換（pk, signature）
-    const pkUint8 = base64ToUint8Array(pk);
     const sigUint8 = base64ToUint8Array(signature);
 
     // messageはTextEncoderでUint8Arrayに変換
     const messageUint8 = stoa(message);
-    const pubkey = await cryptoSubtle.importKey(
-      'raw', pkUint8, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']
-    );
     return await cryptoSubtle.verify(
       { name: 'ECDSA', hash: { name: 'SHA-256' } },
-      pubkey,
+      pk,
       sigUint8,
       messageUint8
     );
@@ -64,7 +67,7 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 	private readonly realm: IRealm;
 	private readonly config: CustomConfig;
 	public readonly socketServer: Server;
-  private readonly pubkey?: string;
+  private readonly pubkey?: Promise<webcrypto.CryptoKey>;
 
 	constructor({
 		server,
@@ -104,7 +107,7 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
     const key = this.config.pubkey;
     if (key) {
       // base64 encoded public key for verifying tokens
-      this.pubkey = key;
+      this.pubkey = importKey(key);
     }
   }
 
@@ -135,17 +138,16 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 
 		// We are only interested in the query, the base url is therefore not relevant
 		const { searchParams } = new URL(req.url ?? "", "https://peerjs");
-		const { id, token } = Object.fromEntries(searchParams.entries());
+		const { id, token, key } = Object.fromEntries(searchParams.entries());
 
-		if (!id || !token) {
+		if (!id || !token || !key) {
 			this._sendErrorAndClose(socket, Errors.INVALID_WS_PARAMETERS);
 			return;
 		}
 
     if (this.pubkey) {
-      const pk = this.pubkey;
-      if (await verify(pk, id, token)) {
-        this._sendErrorAndClose(socket, Errors.INVALID_TOKEN);
+      if (await verify(await this.pubkey, id, key)) {
+        this._sendErrorAndClose(socket, Errors.INVALID_KEY);
         return;
       }
 		}
