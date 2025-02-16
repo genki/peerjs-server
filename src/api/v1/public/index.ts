@@ -21,7 +21,7 @@ export default ({
 	app.get("/peers", (req:express.Request, res: express.Response) => {
 		if (config.allow_discovery) {
       const key = req.query["key"];
-      if (key === config.privKey) {
+      if (key === process.env["PEER_KEY"]) {
         const clientsIds = realm.getClientsIds();
         return res.send(clientsIds);
       }

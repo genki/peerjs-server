@@ -10,9 +10,43 @@ import { WebSocketServer as Server } from "ws";
 import type { Server as HttpServer } from "node:http";
 import type { Server as HttpsServer } from "node:https";
 import { IMessage } from "../../models/message.js";
-import crypto from "node:crypto";
-const subtle = crypto.webcrypto.subtle;
-type CryptoKey = Awaited<ReturnType<typeof subtle.importKey>>;
+
+import { webcrypto } from 'crypto';
+const cryptoSubtle = webcrypto.subtle;
+const stoa = (key:string) => Uint8Array.from(key, c => c.charCodeAt(0));
+
+// サーバーサイドでは、base64文字列からUint8ArrayへはBufferを直接使えます。
+const base64ToUint8Array = (b64: string): Uint8Array =>
+  Uint8Array.from(Buffer.from(b64, 'base64'));
+
+// type for the 2nd argument of crypto.subtle.importKey()
+type B64 = string;
+
+export const verify = async (
+  pk: B64,
+  message: string,
+  signature: B64
+): Promise<boolean> => {
+  try {
+    // base64文字列からUint8Arrayに変換（pk, signature）
+    const pkUint8 = base64ToUint8Array(pk);
+    const sigUint8 = base64ToUint8Array(signature);
+
+    // messageはTextEncoderでUint8Arrayに変換
+    const messageUint8 = stoa(message);
+    const pubkey = await cryptoSubtle.importKey(
+      'raw', pkUint8, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']
+    );
+    return await cryptoSubtle.verify(
+      { name: 'ECDSA', hash: { name: 'SHA-256' } },
+      pubkey,
+      sigUint8,
+      messageUint8
+    );
+  } catch (e) {
+    return false;
+  }
+};
 
 export interface IWebSocketServer extends EventEmitter {
 	readonly path: string;
@@ -20,33 +54,17 @@ export interface IWebSocketServer extends EventEmitter {
 
 type CustomConfig = Pick<
 	IConfig,
-	"path" | "key" | "privKey" | "concurrent_limit" | "createWebSocketServer"
+	"path" | "key" | "pubkey" | "concurrent_limit" | "createWebSocketServer"
 >;
 
 const WS_PATH = "peerjs";
-const TIME_SLOT = 60*1000;
-const SIGTS_COUNT = 3;
-
-
-const genKey = async (key:Uint8Array):Promise<CryptoKey> => {
-  return await subtle.importKey('raw', key,
-    {name: 'AES-GCM', length: 256}, true, ['encrypt', 'decrypt']);
-}
-const encipherRaw = async (
-  msg:Uint8Array, key:CryptoKey, iv:Uint8Array,
-) => {
-  const cipher = await subtle.encrypt({name: 'AES-GCM', iv}, key, msg);
-  return new Uint8Array(cipher);
-};
 
 export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 	public readonly path: string;
 	private readonly realm: IRealm;
 	private readonly config: CustomConfig;
 	public readonly socketServer: Server;
-  private readonly privkey?: Promise<CryptoKey>;
-  private TS = 0;
-  private sigTSs:string[] = [];
+  private readonly pubkey?: string;
 
 	constructor({
 		server,
@@ -77,39 +95,17 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 			: new Server(options);
 
 		this.socketServer.on("connection", (socket, req) => {
-			this._onSocketConnection(socket, req);
+			this._onSocketConnection(socket, req).catch(console.error);
 		});
 		this.socketServer.on("error", (error: Error) => {
 			this._onSocketError(error);
 		});
 
-    const key = this.config.privKey;
+    const key = this.config.pubkey;
     if (key) {
-      // base64 encoded private key for signing
-      const skey = Uint8Array.from(atob(key), c => c.charCodeAt(0));
-      this.privkey = genKey(skey);
-      this.genSigTS();
+      // base64 encoded public key for verifying tokens
+      this.pubkey = key;
     }
-  }
-
-  private genSigTS() {
-    const now = Date.now();
-    const TS = Math.floor(now/TIME_SLOT);
-    if (TS !== this.TS) {
-      this.TS = TS;
-      const iv = new Uint8Array(12);
-      for (let i = 0; i < 12; i++) iv[i] = (TS*i) & 0xFF;
-      this.privkey?.then(async (sk) => {
-        const msg = new TextEncoder().encode(TS.toString());
-        const c = await encipherRaw(msg, sk, iv);
-        const sig = btoa(String.fromCharCode(...c)).
-          replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-        this.sigTSs.push(sig);
-        // remove old signatures
-        while (this.sigTSs.length > SIGTS_COUNT) this.sigTSs.shift();
-      }).catch(console.error);
-    }
-    setTimeout(() => { this.genSigTS() }, (TS + 1)*TIME_SLOT - now);
   }
 
   private closeOlderClient() {
@@ -129,7 +125,9 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 		}
   }
 
-	private _onSocketConnection(socket: WebSocket, req: IncomingMessage): void {
+	private async _onSocketConnection(
+    socket: WebSocket, req: IncomingMessage
+  ): Promise<void> {
 		// An unhandled socket error might crash the server. Handle it first.
 		socket.on("error", (error) => {
 			this._onSocketError(error);
@@ -137,21 +135,19 @@ export class WebSocketServer extends EventEmitter implements IWebSocketServer {
 
 		// We are only interested in the query, the base url is therefore not relevant
 		const { searchParams } = new URL(req.url ?? "", "https://peerjs");
-		const { id, token, key } = Object.fromEntries(searchParams.entries());
+		const { id, token } = Object.fromEntries(searchParams.entries());
 
-		if (!id || !token || !key) {
+		if (!id || !token) {
 			this._sendErrorAndClose(socket, Errors.INVALID_WS_PARAMETERS);
 			return;
 		}
 
-    if (this.privkey) {
-      if (!this.sigTSs.includes(key)) {
-        this._sendErrorAndClose(socket, Errors.INVALID_KEY);
+    if (this.pubkey) {
+      const pk = this.pubkey;
+      if (await verify(pk, id, token)) {
+        this._sendErrorAndClose(socket, Errors.INVALID_TOKEN);
         return;
       }
-    } else if (key !== this.config.key) {
-			this._sendErrorAndClose(socket, Errors.INVALID_KEY);
-			return;
 		}
 
 		const client = this.realm.getClientById(id);

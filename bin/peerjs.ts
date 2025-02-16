@@ -84,10 +84,10 @@ const opts = y
 			array: true,
 			describe: "Set the list of CORS origins",
 		},
-    privKey: {
+    pubkey: {
       type: "string",
       demandOption: false,
-      describe: "private key for encryption",
+      describe: "public key for verifying tokens",
     },
 	})
 	.boolean("allow_discovery")
@@ -122,12 +122,6 @@ if (opts.sslkey ?? opts.sslcert) {
 	}
 }
 
-if (opts.privKey) {
-  // chomp the newline
-  opts.privKey = fs.readFileSync(
-    path.resolve(opts.privKey), "utf8").replace(/\n$/, "");
-}
-
 const userPath = opts.path;
 const server = PeerServer(opts, (server) => {
 	const { address: host, port } = server.address() as AddressInfo;
@@ -137,7 +131,7 @@ const server = PeerServer(opts, (server) => {
 		host,
 		port,
 		userPath || "/",
-    {ssl: !!opts["ssl"], limit:opts.concurrent_limit, privKey:!!opts.privKey},
+    {ssl: !!opts["ssl"], limit:opts.concurrent_limit, pubkey:!!opts.pubkey},
 	);
 
 	const shutdownApp = () => {

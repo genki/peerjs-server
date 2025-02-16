@@ -182,12 +182,6 @@ describe("WebSocketServer", () => {
 		expect(await getError(fakeURL)).toBe(true);
 		expect(await getError(`${fakeURL}?key=${config.key}`)).toBe(true);
 		expect(await getError(`${fakeURL}?key=${config.key}&id=1`)).toBe(true);
-		expect(
-			await getError(
-				`${fakeURL}?key=notValidKey&id=userId&token=userToken`,
-				Errors.INVALID_KEY,
-			),
-		).toBe(true);
 	});
 
 	it(`should check concurrent limit`, async () => {

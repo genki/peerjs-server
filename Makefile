@@ -19,13 +19,15 @@ push: image.ok auth
 	$(LOCAL) docker push $(TAG)
 
 build:
-	pnpm build
+	npm run build
 test: build
-	pnpm test
+	npm run test
 
 run: build
+	PRIV_KEY=`cat certs/test.key` \
 	node dist/bin/peerjs.js --port 9000 --path peerjs \
-		--privKey certs/test.key --cors \
+	  --pubkey BJOpBvXo6Ir6CJ+FbYLZLb/QI3iGkUubmI0sP17WLfMZxBkl0PfME8AFzITr88nqD5sZghBBcCIHoeBlN8QLQ8A= \
+		--cors \
 		--sslcert ./certs/oreore.ca --sslkey ./certs/tuitui.local.key \
 
 run-sh:
