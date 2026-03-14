@@ -25,7 +25,7 @@ If you don't want to develop anything, just enter few commands below.
 
 1. Install the package globally:
    ```sh
-   $ npm install peer -g
+   $ npm install @s21g/peerjs-server -g
    ```
 2. Run the server:
 
@@ -61,16 +61,16 @@ If you have your own server, you can attach PeerServer.
    # $ cd your-project-path
 
    # with npm
-   $ npm install peer
+   $ npm install @s21g/peerjs-server
 
    # with yarn
-   $ yarn add peer
+   $ yarn add @s21g/peerjs-server
    ```
 
 2. Use PeerServer object to create a new server:
 
    ```javascript
-   const { PeerServer } = require("peer");
+   const { PeerServer } = require("@s21g/peerjs-server");
 
    const peerServer = PeerServer({ port: 9000, path: "/myapp" });
    ```
@@ -257,7 +257,7 @@ $ docker run -p 9000:9000 -d peerjs/peerjs-server
 You can build a new image simply by calling:
 
 ```sh
-$ docker build -t myimage https://github.com/peers/peerjs-server.git
+$ docker build -t myimage https://github.com/genki/peerjs-server.git
 ```
 
 To run the image execute this:
@@ -280,7 +280,7 @@ Platform.
 
 ```sh
 echo "{}" > package.json
-npm install express@latest peer@latest
+npm install express@latest @s21g/peerjs-server@latest
 ```
 
 2. Create an `app.yaml` file to configure the GAE application.

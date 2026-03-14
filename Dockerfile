@@ -1,4 +1,4 @@
-FROM docker.io/library/node:18.19.1 AS build
+FROM docker.io/library/node:18.20.8 AS build
 RUN mkdir /peer-server
 WORKDIR /peer-server
 COPY package.json package-lock.json ./
@@ -11,7 +11,7 @@ COPY . ./
 RUN npm run build
 RUN npm run test
 
-FROM docker.io/library/node:18.19.1-alpine AS production
+FROM docker.io/library/node:18.20.8-alpine AS production
 RUN mkdir /peer-server
 WORKDIR /peer-server
 COPY package.json package-lock.json ./
